@@ -1,21 +1,11 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { translations } from '@/lib/translations';
+import { useStoredValue } from '@/lib/useStoredValue';
 
 export default function Footer() {
-  const [lang, setLang] = useState('tr');
-
-  useEffect(() => {
-    const savedLang = localStorage.getItem('lang') || 'tr';
-    setLang(savedLang);
-    
-    const handleStorageChange = () => {
-      setLang(localStorage.getItem('lang') || 'tr');
-    };
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const lang = useStoredValue('lang', 'tr');
 
   const t = translations[lang];
 
@@ -32,12 +22,12 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="w-full bg-transparent border-t border-white/5 pt-16 pb-8 mt-auto overflow-hidden">
+    <footer className="w-full bg-transparent border-t border-white/5 pt-10 sm:pt-16 pb-8 mt-auto overflow-hidden">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-10 md:gap-12 mb-8 md:mb-12">
           
           {/* Brand Info */}
-          <div className="md:col-span-2 flex flex-col gap-6">
+          <div className="col-span-2 md:col-span-2 flex flex-col gap-5 md:gap-6">
             <Link href="/" className="group inline-flex items-center">
               <img src="/Images/logo.webp" alt="Logo" className="h-8 w-auto brightness-110 group-hover:scale-105 transition-transform duration-300" />
             </Link>
@@ -46,7 +36,7 @@ export default function Footer() {
                 ? 'Donanım uyumluluğu dertlerini bir kenara bırakın. PCPartsBuild ile hayalinizdeki sistemi profesyonel araçlarımızla saniyeler içinde tasarlayın.' 
                 : 'Leave hardware compatibility worries behind. Design your dream system in seconds with PCPartsBuild professional tools.'}
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 md:gap-4">
               {socialLinks.map((social) => (
                 <Link 
                   key={social.name} 
@@ -60,8 +50,8 @@ export default function Footer() {
           </div>
 
           {/* Quick Links */}
-          <div className="flex flex-col gap-6">
-            <h4 className="text-white text-xs font-black uppercase tracking-[0.2em]">{lang === 'tr' ? 'Keşfet' : 'Explore'}</h4>
+          <div className="flex flex-col gap-4 md:gap-6">
+            <h4 className="text-white text-xs md:text-sm font-bold">{lang === 'tr' ? 'Keşfet' : 'Explore'}</h4>
             <ul className="flex flex-col gap-3">
               <li><Link href="/pts" className="text-white/40 hover:text-white text-sm font-medium transition-colors">{t["nav-wizard"]}</Link></li>
               <li><Link href="/puk" className="text-white/40 hover:text-white text-sm font-medium transition-colors">{t["nav-compatibility"]}</Link></li>
@@ -70,28 +60,28 @@ export default function Footer() {
           </div>
 
           {/* Support Info */}
-          <div className="flex flex-col gap-6">
-            <h4 className="text-white text-xs font-black uppercase tracking-[0.2em]">{lang === 'tr' ? 'İletişim' : 'Contact'}</h4>
+          <div className="flex flex-col gap-4 md:gap-6">
+            <h4 className="text-white text-xs md:text-sm font-bold">{lang === 'tr' ? 'İletişim' : 'Contact'}</h4>
             <ul className="flex flex-col gap-3">
               <li className="flex flex-col">
-                <span className="text-white/20 text-[10px] font-black uppercase tracking-widest leading-none mb-1">E-Posta</span>
-                <a href="mailto:pcpartsbuild@gmail.com" className="text-white/40 hover:text-primary text-sm font-medium transition-colors truncate">pcpartsbuild@gmail.com</a>
+                <span className="text-white/20 text-[10px] md:text-[11px] font-bold leading-none mb-1">E-Posta</span>
+                <a href="mailto:pcpartsbuild@gmail.com" className="text-white/40 hover:text-primary text-xs sm:text-sm font-medium transition-colors truncate">pcpartsbuild@gmail.com</a>
               </li>
               <li className="flex flex-col">
-                <span className="text-white/20 text-[10px] font-black uppercase tracking-widest leading-none mb-1">Destek</span>
-                <span className="text-white/40 text-sm font-medium">{lang === 'tr' ? 'Sıkça Sorulan Sorular' : 'FAQ'}</span>
+                <span className="text-white/20 text-[10px] md:text-[11px] font-bold leading-none mb-1">Destek</span>
+                <span className="text-white/40 text-xs sm:text-sm font-medium">{lang === 'tr' ? 'Sıkça Sorulan Sorular' : 'FAQ'}</span>
               </li>
             </ul>
           </div>
         </div>
 
         {/* Copyright Section */}
-        <div className="pt-8 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-white/20 text-xs font-medium uppercase tracking-widest">
+        <div className="pt-6 md:pt-8 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-3 md:gap-4">
+          <p className="text-white/20 text-[10px] md:text-xs font-medium text-center">
             {t["footer-copyright"]}
           </p>
           <div className="flex items-center gap-6">
-            <span className="text-white/10 text-[10px] font-black uppercase tracking-[0.3em] select-none">REMASTERED 2026 EDITION</span>
+            <span className="text-white/10 text-[10px] md:text-[11px] font-bold select-none">Remastered 2026 Edition</span>
           </div>
         </div>
       </div>

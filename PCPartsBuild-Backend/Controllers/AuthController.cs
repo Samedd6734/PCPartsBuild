@@ -368,6 +368,31 @@ namespace PCPartsAPI.Controllers
             return BadRequest(result.Errors);
         }
 
+        [HttpPost("change-password")]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto model)
+        {
+            if (string.IsNullOrWhiteSpace(model.NewPassword) || model.NewPassword.Length < 4)
+            {
+                return BadRequest(new { Message = "Yeni şifre en az 4 karakter olmalıdır." });
+            }
+
+            var user = await _userManager.FindByIdAsync(model.UserId);
+            if (user == null) return NotFound(new { Message = "Kullanıcı bulunamadı." });
+
+            var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(new
+                {
+                    Message = "Mevcut şifre hatalı veya yeni şifre kurallara uymuyor.",
+                    Errors = result.Errors.Select(e => e.Description)
+                });
+            }
+
+            return Ok(new { Message = "Şifreniz başarıyla güncellendi." });
+        }
+
         [HttpPost("confirm-email-change")]
         public async Task<IActionResult> ConfirmEmailChange([FromBody] VerifyCodeDto model)
         {

@@ -100,7 +100,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="font-auth font-display transition-default overflow-hidden bg-background-dark min-h-screen relative">
+        <div className="transition-default overflow-hidden bg-background-dark min-h-screen relative">
             {/* 1. Background Video - SHARP & CLEAR */}
             <video autoPlay id="bg-video" loop muted playsInline className="fixed inset-0 w-full h-full object-cover z-0 brightness-[0.5]">
                 <source src="/Videos/Video1.webm" type="video/webm" />
@@ -145,14 +145,14 @@ export default function LoginPage() {
                 </div>
 
                 {/* Right Form Side - SHARP THEME (No Blur) */}
-                <div className="relative flex items-center justify-center p-4 lg:p-12 bg-background-dark/95 border-l border-gray-800 shadow-2xl">
+                <div className="relative flex flex-col items-center justify-center gap-6 p-4 pt-20 pb-8 lg:p-12 bg-background-dark/95 border-l border-gray-800 shadow-2xl">
                     
                     <div className="relative w-full max-w-md p-6 sm:p-10 bg-gray-900/40 rounded-[2.5rem] border border-white/5 animate-fade-in transition-all">
                         <header className="text-center lg:text-left mb-8">
-                            <h1 className="text-3xl font-bold text-white tracking-tight">
+                            <h1 className="text-3xl font-bold uppercase text-white tracking-tight">
                                 {t["auth-login-title"] || "Hoşgeldiniz"}
                             </h1>
-                            <p className="text-gray-400 mt-2 text-sm italic">
+                            <p className="text-gray-400 mt-2 text-sm">
                                 {t["auth-login-subtitle"] || "Özel bilgisayar yolculuğunuza bugün başlayın."}
                             </p>
                         </header>
@@ -229,7 +229,7 @@ export default function LoginPage() {
                     </div>
 
                     {/* Shared Page Footer */}
-                    <footer className="absolute bottom-6 w-full text-center px-4"> 
+                    <footer className="w-full text-center px-4 lg:absolute lg:left-0 lg:bottom-6"> 
                         <p className="text-xs text-gray-500 font-medium tracking-wide"> 
                             © 2025 PCPartsBuild. {lang === 'tr' ? 'Tüm Hakları Saklıdır.' : 'All Rights Reserved.'}
                             <span className="mx-2 opacity-30">|</span> 

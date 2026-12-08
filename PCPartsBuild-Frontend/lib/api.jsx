@@ -25,6 +25,7 @@ const apiFetch = async (endpoint, options = {}) => {
   if (response.status === 401 && !isServer) {
     localStorage.removeItem('token');
     localStorage.removeItem('loggedInUser');
+    localStorage.removeItem('userId');
   }
 
   return response;

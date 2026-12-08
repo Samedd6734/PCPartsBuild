@@ -147,6 +147,16 @@ export default function PukPage() {
         }, 100);
     };
 
+    const clearAll = () => {
+        setSelectedParts({
+            cpu: null, motherboard: null, ram: null, gpu: null,
+            storage: null, case: null, psu: null, cpuCooler: null
+        });
+        setCompatibilityResults({ status: 'idle', issues: [] });
+    };
+
+    const selectedCount = Object.values(selectedParts).filter(Boolean).length;
+
     const containerVariants = {
         hidden: { opacity: 0 },
         visible: {
@@ -161,15 +171,15 @@ export default function PukPage() {
     };
 
     return (
-        <div className="relative min-h-screen py-12 md:py-20 overflow-hidden px-4 sm:px-6 lg:px-12 xl:px-24">
+        <div className="relative min-h-screen overflow-hidden px-4 sm:px-6 lg:px-12 xl:px-24 pt-24 md:pt-28 pb-16">
             <main className="w-full">
                 
                 {/* Header Section */}
-                <div className="text-center max-w-4xl mx-auto mb-12">
+                <div className="text-center max-w-4xl mx-auto mb-8 md:mb-12">
                     <motion.h1 
                         initial={{ opacity: 0, y: -20 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="text-3xl md:text-5xl font-bold text-gray-900 dark:text-white tracking-tight mb-4"
+                        className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase text-gray-900 dark:text-white tracking-tight mb-3 md:mb-4"
                     >
                         {t["main-title"] || "PC Uyumluluk Kontrolü"}
                     </motion.h1>
@@ -177,10 +187,25 @@ export default function PukPage() {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ delay: 0.2 }}
-                        className="text-lg text-gray-600 dark:text-gray-400"
+                        className="text-sm sm:text-base md:text-lg text-gray-600 dark:text-gray-400"
                     >
                         {t["main-subtitle"] || "Sisteminizi aşağıdaki slotlara yerleştirin. Yapay zeka ve algoritmalarımız parçalarınızın uyumunu anında denetlesin."}
                     </motion.p>
+                </div>
+
+                {/* Selection Progress */}
+                <div className="flex flex-wrap items-center justify-between gap-3 max-w-5xl mx-auto mb-5 md:mb-6">
+                    <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/60 px-4 py-2.5">
+                        <span className="material-symbols-outlined text-primary">inventory_2</span>
+                        <span className="text-xs font-bold text-gray-700 dark:text-gray-200">
+                            {selectedCount}/8 {t["mobile-parts-selected"]}
+                        </span>
+                    </div>
+                    {selectedCount > 0 && (
+                        <button onClick={clearAll} className="text-[10px] font-bold text-red-500 hover:text-red-400 px-3 py-2 rounded-lg hover:bg-red-500/10 transition-all">
+                            {t["action-clear-all"]}
+                        </button>
+                    )}
                 </div>
 
                 {/* Slots Grid */}
@@ -188,43 +213,45 @@ export default function PukPage() {
                     variants={containerVariants}
                     initial="hidden"
                     animate="visible"
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-12"
+                    className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6 mb-8 md:mb-12"
                 >
                     {slots.map((slot) => (
                         <motion.div
                             key={slot.id}
                             variants={itemVariants}
                             className={`component-card group relative bg-white dark:bg-gray-800 rounded-xl border-2 transition-all duration-300 ${
+                                openDropdown === slot.id ? 'z-30' : ''
+                            } ${
                                 selectedParts[slot.id] 
                                     ? 'border-primary shadow-lg' 
                                     : 'border-dashed border-gray-300 dark:border-gray-700 hover:border-primary/50'
                             }`}
                         >
-                            <div className="flex items-center gap-4 mb-4 p-5">
-                                <div className={`p-3 rounded-xl ${slot.color}`}>
-                                    <span className="material-symbols-outlined text-2xl font-bold">{slot.icon}</span>
+                            <div className="flex items-center gap-3 mb-3 p-4">
+                                <div className={`p-2.5 rounded-xl ${slot.color}`}>
+                                    <span className="material-symbols-outlined text-xl font-bold">{slot.icon}</span>
                                 </div>
-                                <h3 className="font-bold text-gray-900 dark:text-white text-lg">
+                                <h3 className="font-bold text-gray-900 dark:text-white text-base truncate">
                                     {t[`label-${slot.id}`] || t[`tab-${slot.id}`] || slot.id.toUpperCase()}
                                 </h3>
                             </div>
                             
-                            <div className="px-5 pb-6">
+                            <div className="px-4 pb-4">
                                 <div className="custom-select-wrapper group/select relative">
                                     <div 
-                                        className={`custom-select-trigger w-full flex items-center justify-between border rounded-lg px-4 py-3 cursor-pointer transition-all ${
+                                        className={`custom-select-trigger w-full flex items-center justify-between gap-2 border rounded-lg px-3 py-2.5 cursor-pointer transition-all ${
                                             openDropdown === slot.id 
                                                 ? 'border-primary ring-2 ring-primary/10' 
                                                 : 'border-gray-200 dark:border-gray-700 dark:bg-gray-900/50'
                                         }`}
                                         onClick={() => toggleDropdown(slot.id, slot.endpoint)}
                                     >
-                                        <span className={`truncate select-none font-medium ${selectedParts[slot.id] ? 'text-gray-900 dark:text-white' : 'text-gray-400'}`}>
+                                        <span className={`truncate select-none text-sm font-medium ${selectedParts[slot.id] ? 'text-gray-900 dark:text-white' : 'text-gray-400'}`}>
                                             {selectedParts[slot.id] ? `${selectedParts[slot.id].brand} ${selectedParts[slot.id].productName}` : t["select-default"]}
                                         </span>
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1 shrink-0">
                                             {selectedParts[slot.id] && (
-                                                <button onClick={(e) => clearSelection(e, slot.id)} className="text-gray-400 hover:text-red-500 transition-colors">
+                                                <button onClick={(e) => clearSelection(e, slot.id)} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-red-500 transition-colors" aria-label={t["action-remove"]}>
                                                     <span className="material-symbols-outlined text-lg">close</span>
                                                 </button>
                                             )}
@@ -238,13 +265,13 @@ export default function PukPage() {
                                                 <input 
                                                     type="text"
                                                     placeholder={t['search-placeholder'] || "Ara..."}
-                                                    className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 text-sm focus:border-primary outline-none"
+                                                    className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2.5 text-base focus:border-primary outline-none"
                                                     value={searchTerms[slot.id] || ''}
                                                     onChange={(e) => setSearchTerms(prev => ({ ...prev, [slot.id]: e.target.value }))}
                                                     autoFocus
                                                 />
                                             </div>
-                                            <div className="max-h-60 overflow-y-auto custom-scrollbar">
+                                            <div className="max-h-[40vh] md:max-h-60 overflow-y-auto custom-scrollbar">
                                                 {loadingStates[slot.id] ? (
                                                     <div className="p-6 text-center text-gray-400 text-sm animate-pulse">{t['loading-data']}</div>
                                                 ) : (
@@ -254,7 +281,7 @@ export default function PukPage() {
                                                     }).map(item => (
                                                         <div 
                                                             key={item.id}
-                                                            className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors"
+                                                            className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors border-b border-gray-50 dark:border-gray-700/40 last:border-0"
                                                             onClick={() => handleSelect(slot.id, item)}
                                                         >
                                                             {item.brand} {item.productName}
@@ -271,49 +298,49 @@ export default function PukPage() {
                 </motion.div>
 
                 {/* Results Section */}
-                <div className="max-w-5xl mx-auto space-y-12" ref={resultsRef}>
-                    <div className="flex flex-col md:flex-row items-center justify-center gap-4">
+                <div className="max-w-5xl mx-auto space-y-8 md:space-y-12" ref={resultsRef}>
+                    <div className="flex flex-col md:flex-row items-center justify-center gap-3 md:gap-4">
                         <button 
                             onClick={checkCompatibility}
-                            className="w-full md:w-auto bg-primary text-white font-black py-4 px-12 rounded-xl text-lg hover:bg-primary/90 hover:scale-105 transition-all shadow-xl shadow-primary/25"
+                            className="w-full md:w-auto min-h-[52px] bg-primary text-white font-bold py-4 px-8 md:px-12 rounded-xl text-base md:text-lg hover:bg-primary/90 md:hover:scale-105 transition-all shadow-xl shadow-primary/25 active:scale-95"
                         >
                             {t["action-check"]}
                         </button>
-                        <button className="w-full md:w-auto bg-indigo-600 text-white font-black py-4 px-12 rounded-xl text-lg hover:bg-indigo-700 hover:scale-105 transition-all shadow-xl shadow-indigo-600/30 opacity-50 cursor-not-allowed">
+                        <button className="hidden md:flex w-full md:w-auto bg-indigo-600 text-white font-bold py-4 px-12 rounded-xl text-lg hover:bg-indigo-700 hover:scale-105 transition-all shadow-xl shadow-indigo-600/30 opacity-50 cursor-not-allowed">
                             {t["action-expert"]} ✨
                         </button>
                     </div>
 
-                    <div className="bg-white dark:bg-gray-800/80 backdrop-blur-xl p-8 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-2xl">
-                        <div className="flex items-center gap-4 mb-8 border-b border-gray-100 dark:border-gray-800 pb-6">
-                            <div className="p-3 bg-primary/10 rounded-xl">
-                                <span className="material-symbols-outlined text-primary text-3xl">analytics</span>
+                    <div className="bg-white dark:bg-gray-800/80 backdrop-blur-xl p-5 sm:p-8 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-2xl">
+                        <div className="flex items-center gap-3 mb-6 md:mb-8 border-b border-gray-100 dark:border-gray-800 pb-5 md:pb-6">
+                            <div className="p-2.5 bg-primary/10 rounded-xl">
+                                <span className="material-symbols-outlined text-primary text-2xl md:text-3xl">analytics</span>
                             </div>
-                            <h2 className="text-2xl font-black text-gray-900 dark:text-white italic tracking-tight">
+                            <h2 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
                                 {t["results-title"]}
                             </h2>
                         </div>
 
                         {compatibilityResults.status === 'idle' && (
-                            <div className="flex flex-col md:flex-row items-center gap-6 p-8 rounded-2xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100/50 dark:border-blue-900/20">
-                                <div className="p-5 bg-blue-100 dark:bg-blue-600/20 rounded-full animate-bounce">
-                                    <span className="material-symbols-outlined text-4xl text-blue-600 dark:text-blue-400">info</span>
+                            <div className="flex flex-col md:flex-row items-center gap-5 md:gap-6 p-5 md:p-8 rounded-2xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100/50 dark:border-blue-900/20">
+                                <div className="p-4 md:p-5 bg-blue-100 dark:bg-blue-600/20 rounded-full animate-bounce">
+                                    <span className="material-symbols-outlined text-3xl md:text-4xl text-blue-600 dark:text-blue-400">info</span>
                                 </div>
                                 <div className="text-center md:text-left">
-                                    <h3 className="text-xl font-bold text-blue-900 dark:text-blue-100 mb-2">{t["result-info-title"]}</h3>
-                                    <p className="text-blue-700 dark:text-blue-300/80 text-base font-medium">{t["result-info-text"]}</p>
+                                    <h3 className="text-lg md:text-xl font-bold text-blue-900 dark:text-blue-100 mb-2">{t["result-info-title"]}</h3>
+                                    <p className="text-blue-700 dark:text-blue-300/80 text-sm md:text-base font-medium">{t["result-info-text"]}</p>
                                 </div>
                             </div>
                         )}
 
                         {compatibilityResults.status === 'success' && (
-                            <div className="flex flex-col md:flex-row items-center gap-6 p-8 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30">
-                                <div className="p-5 bg-emerald-500 rounded-full shadow-lg shadow-emerald-500/20">
-                                    <span className="material-symbols-outlined text-4xl text-white">verified</span>
+                            <div className="flex flex-col md:flex-row items-center gap-5 md:gap-6 p-5 md:p-8 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30">
+                                <div className="p-4 md:p-5 bg-emerald-500 rounded-full shadow-lg shadow-emerald-500/20">
+                                    <span className="material-symbols-outlined text-3xl md:text-4xl text-white">verified</span>
                                 </div>
                                 <div className="text-center md:text-left">
-                                    <h3 className="text-xl font-bold text-emerald-900 dark:text-emerald-100 mb-2">{t["result-success-title"] || "Mükemmel Uyum!"}</h3>
-                                    <p className="text-emerald-700 dark:text-emerald-400 font-medium">Tüm parçalar birbiriyle uyumlu çalışacaktır. Kurulumu gerçekleştirebilirsiniz.</p>
+                                    <h3 className="text-lg md:text-xl font-bold text-emerald-900 dark:text-emerald-100 mb-2">{t["result-success-title"] || "Mükemmel Uyum!"}</h3>
+                                    <p className="text-emerald-700 dark:text-emerald-400 text-sm md:text-base font-medium">Tüm parçalar birbiriyle uyumlu çalışacaktır. Kurulumu gerçekleştirebilirsiniz.</p>
                                 </div>
                             </div>
                         )}
@@ -326,7 +353,7 @@ export default function PukPage() {
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {compatibilityResults.issues.map((issue, idx) => (
-                                        <div key={idx} className="flex items-start gap-4 p-5 rounded-2xl bg-red-50 dark:bg-red-950/10 border border-red-100 dark:border-red-900/20">
+                                        <div key={idx} className="flex items-start gap-3 md:gap-4 p-4 md:p-5 rounded-2xl bg-red-50 dark:bg-red-950/10 border border-red-100 dark:border-red-900/20">
                                             <span className="material-symbols-outlined text-red-500 mt-0.5">error</span>
                                             <p className="text-red-900 dark:text-red-200 text-sm font-medium leading-relaxed">{issue.msg}</p>
                                         </div>

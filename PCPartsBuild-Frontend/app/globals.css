@@ -21,9 +21,9 @@
   --color-surface-dark: rgb(31, 41, 55);
 
   /* === FONTLAR === */
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-display: "Poppins", sans-serif;
-  --font-auth: "Poppins", sans-serif;
+  --font-sans: "Lato", system-ui, sans-serif;
+  --font-display: "Lato", sans-serif;
+  --font-auth: "Lato", sans-serif;
 
   /* === ANİMASYONLAR === */
   --animate-fade-in-down: fade-in-down 0.3s ease-out;
@@ -89,19 +89,12 @@ div:where(.swal2-container) div:where(.swal2-popup) {
   background: #1f2937 !important;
   color: #e5e7eb !important;
   border: 1px solid #374151;
+  font-family: var(--font-sans);
 }
 
 /* === FORM DÜZELTME === */
-input[type='text'], input[type='email'], input[type='password'], textarea {
-  appearance: none;
-  border-radius: 0.375rem; 
-  padding: 0.75rem 1rem; 
-  font-size: 1rem;
-  line-height: 1.5rem;
-  width: 100%;
-  display: block;
-  margin-top: 0.25rem;
-}
+/* Base input sizing lives in @layer components below so Tailwind utility
+   classes (e.g. pl-10 for inputs with a leading icon) can override it. */
 
 input::placeholder, textarea::placeholder { 
     color: #9ca3af; 
@@ -345,6 +338,28 @@ div:where(.swal2-container) button.swal2-cancel {
   .no-transitions * {
     transition: none !important;
     animation: none !important;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 5rem;
+  }
+}
+
+/* === MOBİL YARDIMCI SINIFLAR === */
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottom-nav-offset {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
   }
 }
 

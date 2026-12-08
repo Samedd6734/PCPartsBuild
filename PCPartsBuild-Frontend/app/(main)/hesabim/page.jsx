@@ -11,6 +11,7 @@ import Swal from 'sweetalert2';
 export default function AccountProfilePage() {
     const [lang, setLang] = useState('tr');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
@@ -33,24 +34,29 @@ export default function AccountProfilePage() {
 
     const fetchUserData = async () => {
         const userId = localStorage.getItem('userId');
-        if (!userId) return;
+        if (!userId) {
+            setLoading(false);
+            return;
+        }
 
         setLoading(true);
+        setLoadError('');
         try {
             const response = await api.get(`auth/get-user/${userId}`);
-            if (response.ok) {
-                const data = await response.json();
-                const mappedData = {
-                    fullName: data.fullName || '',
-                    username: data.username || '',
-                    email: data.email || '',
-                    phoneNumber: data.phoneNumber || ''
-                };
-                setFormData(mappedData);
-                setOriginalData(mappedData);
-            }
+            if (!response.ok) throw new Error('request failed');
+
+            const data = await response.json();
+            const mappedData = {
+                fullName: data.fullName || '',
+                username: data.username || '',
+                email: data.email || '',
+                phoneNumber: data.phoneNumber || ''
+            };
+            setFormData(mappedData);
+            setOriginalData(mappedData);
         } catch (error) {
             console.error('Fetch Error:', error);
+            setLoadError(lang === 'tr' ? 'Profil bilgileri yüklenemedi.' : 'Profile information could not be loaded.');
         } finally {
             setLoading(false);
         }
@@ -116,28 +122,43 @@ export default function AccountProfilePage() {
         );
     }
 
+    if (loadError) {
+        return (
+            <div className="bg-[#111c22] rounded-2xl p-8 border border-white/5 text-center">
+                <span className="material-symbols-outlined text-4xl text-red-400 mb-3">cloud_off</span>
+                <p className="text-white/70 mb-5">{loadError}</p>
+                <button
+                    onClick={fetchUserData}
+                    className="min-h-[44px] px-5 rounded-lg bg-[#16a3b2] text-white text-sm font-bold hover:brightness-110 active:scale-95 transition-all"
+                >
+                    {lang === 'tr' ? 'Tekrar Dene' : 'Try Again'}
+                </button>
+            </div>
+        );
+    }
+
     return (
-        <div className="bg-[#111c22] rounded-2xl p-8 border border-white/5 w-full transition-all duration-300">
+        <div className="bg-[#111c22] rounded-2xl p-5 sm:p-8 border border-white/5 w-full transition-all duration-300">
             {/* Form Header */}
-            <div className="mb-8 flex items-center justify-between border-b border-white/10 pb-6">
-                <h3 className="text-xl font-semibold text-white flex items-center gap-2">
+            <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-5 sm:pb-6">
+                <h3 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
                     <span className="material-symbols-outlined text-[#16a3b2]">person</span>
                     <span>{lang === 'tr' ? 'Kişisel Bilgiler' : 'Personal Information'}</span>
                 </h3>
                 <button 
                     onClick={handleToggleEdit}
-                    className={`text-sm font-bold transition-all ${isEditing ? 'text-red-500 hover:text-red-400' : 'text-[#16a3b2] hover:text-cyan-400'}`}
+                    className={`self-start sm:self-auto min-h-[40px] px-4 rounded-lg text-sm font-bold transition-all ${isEditing ? 'text-red-500 bg-red-500/10 hover:text-red-400' : 'text-[#16a3b2] bg-[#16a3b2]/10 hover:text-cyan-400'}`}
                 >
                     {isEditing ? (lang === 'tr' ? 'İptal' : 'Cancel') : (lang === 'tr' ? 'Düzenle' : 'Edit')}
                 </button>
             </div>
             
             {/* Profile Form */}
-            <form onSubmit={handleSave} className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+            <form onSubmit={handleSave} className="grid grid-cols-1 gap-5 sm:gap-8 sm:grid-cols-2">
                 
                 {/* 1. Ad Soyad */}
                 <div className="space-y-3">
-                    <label className="text-[11px] font-bold text-white/40 uppercase tracking-widest pl-1">
+                    <label className="text-[11px] font-bold text-white/40 pl-1">
                         {lang === 'tr' ? 'Ad Soyad' : 'Full Name'}
                     </label>
                     <input 
@@ -151,7 +172,7 @@ export default function AccountProfilePage() {
 
                 {/* 2. Kullanıcı Adı */}
                 <div className="space-y-3">
-                    <label className="text-[11px] font-bold text-white/40 uppercase tracking-widest pl-1">
+                    <label className="text-[11px] font-bold text-white/40 pl-1">
                         {lang === 'tr' ? 'Kullanıcı Adı' : 'Username'}
                     </label>
                     <input 
@@ -165,7 +186,7 @@ export default function AccountProfilePage() {
 
                 {/* 3. E-posta */}
                 <div className="space-y-3">
-                    <label className="text-[11px] font-bold text-white/40 uppercase tracking-widest pl-1">
+                    <label className="text-[11px] font-bold text-white/40 pl-1">
                         {lang === 'tr' ? 'E-posta' : 'Email'}
                     </label>
                     <input 
@@ -179,7 +200,7 @@ export default function AccountProfilePage() {
 
                 {/* 4. Telefon */}
                 <div className="space-y-3">
-                    <label className="text-[11px] font-bold text-white/40 uppercase tracking-widest pl-1">
+                    <label className="text-[11px] font-bold text-white/40 pl-1">
                         {lang === 'tr' ? 'Telefon' : 'Phone'}
                     </label>
                     <input 
@@ -192,11 +213,11 @@ export default function AccountProfilePage() {
                 </div>
                 
                 {/* Save Action Block */}
-                <div className="sm:col-span-2 flex justify-end pt-6">
+                <div className="sm:col-span-2 flex justify-stretch sm:justify-end pt-2 sm:pt-6">
                     <button 
                         type="submit" 
                         disabled={!isEditing || isSaving} 
-                        className={`min-w-[200px] rounded-xl bg-[#16a3b2] px-8 py-3.5 text-sm font-black text-white shadow-lg shadow-[#16a3b2]/10 hover:brightness-110 active:scale-95 transition-all ${(!isEditing || isSaving) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`w-full sm:w-auto sm:min-w-[200px] min-h-[48px] rounded-xl bg-[#16a3b2] px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#16a3b2]/10 hover:brightness-110 active:scale-95 transition-all ${(!isEditing || isSaving) ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                         {isSaving 
                             ? (lang === 'tr' ? 'Kaydediliyor...' : 'Saving...') 

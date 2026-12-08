@@ -17,9 +17,9 @@ export default {
         'card-darker': '#161b22',
       },
       fontFamily: {
-        display: ['Poppins', 'sans-serif'],
-        auth: ['Poppins', 'sans-serif'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Lato', 'sans-serif'],
+        auth: ['Lato', 'sans-serif'],
+        sans: ['Lato', 'system-ui', 'sans-serif'],
       },
       animation: {
         'fade-in-down': 'fade-in-down 0.3s ease-out',

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api';
 import { translations } from '@/lib/translations';
 import Swal from 'sweetalert2';
@@ -142,6 +142,8 @@ function PtsContent() {
     const [facetsLoading, setFacetsLoading] = useState(false);
     const [expandedFilters, setExpandedFilters] = useState({});
     const [filterShowMore, setFilterShowMore] = useState({});
+    const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+    const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
 
     const t = translations[lang] || translations['tr'];
 
@@ -157,7 +159,29 @@ function PtsContent() {
         return () => window.removeEventListener('storage', handleStorageChange);
     }, []);
 
-    // Build Değişikliklerini Kaydet
+    // Mobile sheets: lock background scroll and close with Escape
+  useEffect(() => {
+    const anyOpen = isMobileFiltersOpen || isMobileSummaryOpen;
+    if (!anyOpen) return;
+
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileFiltersOpen(false);
+        setIsMobileSummaryOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isMobileFiltersOpen, isMobileSummaryOpen]);
+
+  // Build Değişikliklerini Kaydet
     useEffect(() => {
         if (typeof window !== 'undefined') {
             localStorage.setItem('pts_current_build', JSON.stringify(currentBuild));
@@ -557,7 +581,7 @@ function PtsContent() {
         });
 
         return items;
-    }, [pageData, compatibilityInfo, currentCategory]);
+    }, [pageData, compatibilityInfo]);
 
     const paginatedItems = filteredItems;
 
@@ -577,14 +601,122 @@ function PtsContent() {
         return { wattage, psu, price };
     }, [currentBuild]);
 
+    const { wattage, psu, price } = totals;
+
+    const selectedCount = Object.values(currentBuild).filter(Boolean).length;
+    const activeFilterCount = ALL_FILTER_PARAM_NAMES.reduce((count, name) => {
+        const value = searchParams.get(name);
+        return value ? count + value.split(',').filter(Boolean).length : count;
+    }, 0);
+
     const handleCategoryChange = (cat) => {
         // Clear ALL filter params from URL - only keep category and page
         router.push(`${pathname}?category=${cat}&page=1`, { scroll: false });
         setSearchQuery('');
+        setIsMobileFiltersOpen(false);
+        setIsMobileSummaryOpen(false);
         // State resets are handled by the facets useEffect via currentCategory dependency
     };
     const addToBuild = (item) => setCurrentBuild(prev => ({ ...prev, [currentCategory]: item }));
     const removeFromBuild = (type) => setCurrentBuild(prev => ({ ...prev, [type]: null }));
+
+    const saveBuild = async () => {
+        const userId = localStorage.getItem('userId');
+
+        if (!userId) {
+            const result = await Swal.fire({
+                title: lang === 'tr' ? 'Giriş Gerekli' : 'Login Required',
+                text: lang === 'tr' ? 'Sistemi kaydetmek için giriş yapmalısınız.' : 'You need to log in to save your build.',
+                icon: 'info',
+                showCancelButton: true,
+                confirmButtonText: lang === 'tr' ? 'Giriş Yap' : 'Log In',
+                cancelButtonText: lang === 'tr' ? 'Vazgeç' : 'Cancel',
+                background: '#111c22',
+                color: '#fff',
+                confirmButtonColor: '#16a3b2'
+            });
+            if (result.isConfirmed) router.push('/giris');
+            return;
+        }
+
+        if (selectedCount === 0) {
+            Swal.fire({
+                title: lang === 'tr' ? 'Sistem Boş' : 'Empty Build',
+                text: lang === 'tr' ? 'Kaydetmeden önce en az bir parça seçin.' : 'Select at least one part before saving.',
+                icon: 'warning',
+                background: '#111c22',
+                color: '#fff',
+                confirmButtonColor: '#16a3b2'
+            });
+            return;
+        }
+
+        const { value: buildName } = await Swal.fire({
+            title: lang === 'tr' ? 'Sistemi Kaydet' : 'Save Build',
+            input: 'text',
+            inputLabel: lang === 'tr' ? 'Sistem adı' : 'Build name',
+            inputValue: lang === 'tr' ? 'Sistemim' : 'My Build',
+            showCancelButton: true,
+            confirmButtonText: lang === 'tr' ? 'Kaydet' : 'Save',
+            cancelButtonText: lang === 'tr' ? 'Vazgeç' : 'Cancel',
+            background: '#111c22',
+            color: '#fff',
+            confirmButtonColor: '#16a3b2',
+            inputValidator: (value) => (!value || !value.trim())
+                ? (lang === 'tr' ? 'Bir sistem adı girin.' : 'Enter a build name.')
+                : undefined
+        });
+
+        if (!buildName) return;
+
+        try {
+            const response = await api.post('builds/save', {
+                userId,
+                buildName: buildName.trim(),
+                cpuId: currentBuild.cpu?.id ?? null,
+                motherboardId: currentBuild.motherboard?.id ?? null,
+                ramId: currentBuild.ram?.id ?? null,
+                gpuId: currentBuild.gpu?.id ?? null,
+                storageId: currentBuild.storage?.id ?? null,
+                caseId: currentBuild.case?.id ?? null,
+                psuId: currentBuild.psu?.id ?? null,
+                cpuCoolerId: currentBuild.cpuCooler?.id ?? null,
+                totalPrice: totals.price || 0
+            });
+
+            if (!response.ok) throw new Error('save failed');
+
+            const result = await Swal.fire({
+                title: lang === 'tr' ? 'Kaydedildi' : 'Saved',
+                text: lang === 'tr' ? 'Sisteminiz hesabınıza kaydedildi.' : 'Your build was saved to your account.',
+                icon: 'success',
+                showCancelButton: true,
+                confirmButtonText: lang === 'tr' ? 'Sistemlerime Git' : 'Go to My Builds',
+                cancelButtonText: lang === 'tr' ? 'Kapat' : 'Close',
+                background: '#111c22',
+                color: '#fff',
+                confirmButtonColor: '#16a3b2'
+            });
+            if (result.isConfirmed) router.push('/hesabim/sistemlerim');
+        } catch {
+            Swal.fire({
+                title: lang === 'tr' ? 'Hata' : 'Error',
+                text: lang === 'tr' ? 'Sistem kaydedilemedi.' : 'The build could not be saved.',
+                icon: 'error',
+                background: '#111c22',
+                color: '#fff'
+            });
+        }
+    };
+
+    const clearAllFilters = () => {
+        const params = new URLSearchParams(searchParams.toString());
+        ALL_FILTER_PARAM_NAMES.forEach(name => params.delete(name));
+        params.delete('SearchTerm');
+        params.set('page', '1');
+        setSearchQuery('');
+        router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    };
 
     const handleFilterChange = (propName, value) => {
         const params = new URLSearchParams(searchParams.toString());
@@ -630,12 +762,111 @@ function PtsContent() {
             .filter(Boolean);
     }, [filterFacets, currentCategory]);
 
+    const filterListContent = (
+        <div className="space-y-1">
+            {facetsLoading ? (
+                <div className="space-y-4 animate-pulse p-2">
+                    <div className="h-6 bg-gray-200 dark:bg-gray-800 rounded w-1/3"></div>
+                    <div className="space-y-2">
+                        <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/2"></div>
+                        <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-2/3"></div>
+                    </div>
+                </div>
+            ) : dynamicFilterProps.length > 0 ? (
+                dynamicFilterProps.map(({ prop, labelKey, values }) => {
+                    const currentUrlVals = searchParams.get(prop) ? searchParams.get(prop).split(',') : [];
+                    return (
+                        <div key={prop} className="border-b border-gray-50 dark:border-gray-800 last:border-0 py-2">
+                            <button
+                                className="w-full flex justify-between items-center py-2 text-left group"
+                                onClick={() => setExpandedFilters(p => ({ ...p, [prop]: !p[prop] }))}
+                            >
+                                <span className="text-xs font-bold text-gray-500 dark:text-gray-400 group-hover:text-primary">
+                                    {t[labelKey] || t[`filter-${prop}`] || prop}
+                                </span>
+                                <span className={`material-symbols-outlined text-gray-400 transition-transform ${expandedFilters[prop] ? 'rotate-180' : ''}`}>expand_more</span>
+                            </button>
+                            {expandedFilters[prop] && (
+                                <div className="space-y-1 mt-1 pb-3">
+                                    {(filterShowMore[prop] ? values : values.slice(0, 5)).map(v => (
+                                        <label key={v} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer min-h-[44px]">
+                                            <input
+                                                type="checkbox"
+                                                className="rounded border-gray-300 dark:border-gray-700 text-primary focus:ring-primary h-4 w-4 shrink-0"
+                                                checked={currentUrlVals.includes(String(v))}
+                                                onChange={() => handleFilterChange(prop, v)}
+                                            />
+                                            <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{v === 'true' ? t['filter-true'] : v === 'false' ? t['filter-false'] : v}</span>
+                                        </label>
+                                    ))}
+                                    {values.length > 5 && (
+                                        <button onClick={() => setFilterShowMore(p => ({ ...p, [prop]: !p[prop] }))} className="text-[10px] font-bold text-primary px-2 mt-1 py-2">
+                                            {filterShowMore[prop] ? t["action-show-less"] : t["action-show-all"]}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })
+            ) : (
+                <div className="py-8 text-center bg-gray-50 dark:bg-white/5 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
+                    <span className="material-symbols-outlined text-gray-300 dark:text-gray-700 text-3xl mb-1">filter_list_off</span>
+                    <p className="text-[11px] text-gray-400 font-bold px-4">{t["no-filters-available"] || "Filtre Bulunamadı"}</p>
+                </div>
+            )}
+        </div>
+    );
+
+    const summaryContent = (
+        <>
+            <div className="p-4 space-y-3 max-h-[32dvh] lg:max-h-[45vh] overflow-y-auto custom-scrollbar">
+                {Object.entries(currentBuild).map(([type, item]) => item && (
+                    <div key={type} className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-transparent hover:border-primary/20 transition-all">
+                        <div className="w-12 h-12 bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-lg p-1.5 shrink-0">
+                            <img src={item.imageUrl} className="w-full h-full object-contain" alt="" />
+                        </div>
+                        <div className="flex-grow min-w-0">
+                            <span className="text-[10px] font-bold text-primary block">{t[`tab-${type === 'motherboard' ? 'mobo' : type === 'cpuCooler' ? 'cooler' : type}`]}</span>
+                            <p className="text-xs font-bold truncate pr-1">{item.productName}</p>
+                        </div>
+                        <button onClick={() => removeFromBuild(type)} className="w-9 h-9 flex items-center justify-center text-gray-400 hover:text-red-500 transition-colors shrink-0" aria-label={t["action-remove"]}>
+                            <span className="material-symbols-outlined text-lg">close</span>
+                        </button>
+                    </div>
+                ))}
+                {selectedCount === 0 && (
+                    <div className="text-center py-10 opacity-20">
+                        <span className="material-symbols-outlined text-4xl mb-2">add_shopping_cart</span>
+                        <p className="text-[11px] font-bold">{t["msg-no-parts"]}</p>
+                    </div>
+                )}
+            </div>
+            <div className="p-5 bg-gray-50 dark:bg-white/5 border-t border-gray-100 dark:border-gray-800 space-y-5">
+                <div className="space-y-2 text-[11px] font-bold text-gray-500">
+                    <div className="flex justify-between"><span>{t["summary-estimated"]}</span><span className="text-gray-900 dark:text-white">{totals.wattage} W</span></div>
+                    <div className="flex justify-between"><span>{t["summary-recommended"]}</span><span className="text-green-600">{totals.psu} W</span></div>
+                </div>
+                <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+                    <div className="flex justify-between items-baseline mb-5">
+                        <span className="text-[11px] font-bold">{t["summary-total"]}</span>
+                        <span className="text-2xl font-bold text-primary">{(totals.price || 0).toLocaleString()} TL</span>
+                    </div>
+                    <button onClick={saveBuild} className="w-full bg-primary hover:brightness-110 text-white font-bold py-4 rounded-xl shadow-xl shadow-primary/20 transition-all text-xs flex items-center justify-center gap-3 active:scale-95">
+                        <span className="material-symbols-outlined text-lg">save_as</span>
+                        {t["action-save-system"]}
+                    </button>
+                </div>
+            </div>
+        </>
+    );
+
     return (
-        <div className="flex flex-col flex-1 bg-background-light dark:bg-background-dark min-h-screen pt-24 lg:pt-28">
+        <div className="flex flex-col flex-1 bg-background-light dark:bg-background-dark min-h-screen pt-16 lg:pt-28 pb-24 lg:pb-0">
             
-            {/* Premium Segmented Control - SCROLLABLE (Un-pinned for better UX) */}
-            <div className="relative w-full bg-[#111c22]/90 backdrop-blur-md border-b border-white/5 shadow-2xl overflow-hidden z-20">
-                <div className="w-full h-16 flex items-center px-4 sm:px-6 lg:px-12 xl:px-24 overflow-x-auto no-scrollbar scroll-smooth">
+            {/* Premium Segmented Control - SCROLLABLE */}
+            <div className="sticky top-16 lg:static w-full bg-[#111c22]/95 backdrop-blur-md border-b border-white/5 shadow-2xl overflow-hidden z-30">
+                <div className="w-full h-14 lg:h-16 flex items-center px-2 sm:px-6 lg:px-12 xl:px-24 overflow-x-auto no-scrollbar scroll-smooth">
                     <div className="flex h-full min-w-max">
                         {Object.keys(COMPONENT_ENDPOINTS).map(cat => {
                             const isSelected = !!currentBuild[cat];
@@ -644,7 +875,7 @@ function PtsContent() {
                                 <button
                                     key={cat}
                                     onClick={() => handleCategoryChange(cat)}
-                                    className={`relative flex items-center gap-3 h-full px-8 text-[11px] font-black uppercase tracking-[0.2em] transition-all duration-300 group
+                                    className={`relative flex items-center gap-2 lg:gap-3 h-full px-3.5 sm:px-5 lg:px-8 text-[11px] lg:text-xs font-bold transition-all duration-300 group
                                         ${isActive 
                                             ? 'text-primary bg-primary/5 after:content-[""] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3px] after:bg-primary after:shadow-[0_-4px_12px_rgba(22,163,178,0.5)]' 
                                             : isSelected 
@@ -653,11 +884,11 @@ function PtsContent() {
                                         }
                                     `}
                                 >
-                                    <div className="relative flex items-center gap-2.5">
+                                    <div className="relative flex items-center gap-1.5 lg:gap-2.5">
                                         <span className={`material-symbols-outlined text-lg transition-transform duration-300 group-hover:scale-110 ${isActive ? 'scale-110' : ''}`}>
                                             {getIcon(cat)}
                                         </span>
-                                        <span>{t[`tab-${cat === 'motherboard' ? 'mobo' : cat === 'cpuCooler' ? 'cooler' : cat}`]}</span>
+                                        <span className="whitespace-nowrap">{t[`tab-${cat === 'motherboard' ? 'mobo' : cat === 'cpuCooler' ? 'cooler' : cat}`]}</span>
                                         
                                         {/* Completed Indicator - Minimalist Checkmark */}
                                         {isSelected && !isActive && (
@@ -677,14 +908,14 @@ function PtsContent() {
                 </div>
             </div>
 
-            <main className="w-full py-8 px-4 sm:px-6 lg:px-12 xl:px-24">
+            <main className="w-full py-4 lg:py-8 px-3 sm:px-6 lg:px-12 xl:px-24">
                 <div className="flex flex-col lg:flex-row gap-8">
                     
-                    {/* Left Sidebar: Filters - STICKY PINNED */}
-                    <aside className="w-full lg:w-1/4">
+                    {/* Left Sidebar: Filters - STICKY PINNED (Desktop) */}
+                    <aside className="hidden lg:block w-full lg:w-1/4">
                         <div className="sticky top-24 h-fit max-h-[calc(100vh-120px)] overflow-y-auto custom-scrollbar bg-white dark:bg-card-darker rounded-xl border border-gray-200 dark:border-gray-800 shadow-xl">
                             <div className="p-5 border-b border-gray-100 dark:border-gray-800">
-                                <h3 className="text-sm font-black uppercase tracking-widest text-gray-900 dark:text-white mb-4">{t["filter-title"]}</h3>
+                                <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4">{t["filter-title"]}</h3>
                                 <div className="relative">
                                     <input 
                                         type="text" 
@@ -696,71 +927,64 @@ function PtsContent() {
                                 </div>
                             </div>
                             <div className="p-4 max-h-[60vh] overflow-y-auto custom-scrollbar">
-                                {facetsLoading ? (
-                                    <div className="space-y-4 animate-pulse">
-                                        <div className="h-6 bg-gray-200 dark:bg-gray-800 rounded w-1/3"></div>
-                                        <div className="space-y-2">
-                                            <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/2"></div>
-                                            <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-2/3"></div>
-                                        </div>
-                                    </div>
-                                ) : dynamicFilterProps.length > 0 ? (
-                                    dynamicFilterProps.map(({ prop, labelKey, values }) => {
-                                        const currentUrlVals = searchParams.get(prop) ? searchParams.get(prop).split(',') : [];
-                                        return (
-                                            <div key={prop} className="border-b border-gray-50 dark:border-gray-800 last:border-0 py-2">
-                                                <button 
-                                                    className="w-full flex justify-between items-center py-2 text-left group"
-                                                    onClick={() => setExpandedFilters(p => ({...p, [prop]: !p[prop]}))}
-                                                >
-                                                    <span className="text-xs font-bold text-gray-500 dark:text-gray-400 group-hover:text-primary uppercase">
-                                                        {t[labelKey] || t[`filter-${prop}`] || prop}
-                                                    </span>
-                                                    <span className={`material-symbols-outlined text-gray-400 transition-transform ${expandedFilters[prop] ? 'rotate-180' : ''}`}>expand_more</span>
-                                                </button>
-                                                {expandedFilters[prop] && (
-                                                    <div className="space-y-1 mt-1 pb-3">
-                                                        {(filterShowMore[prop] ? values : values.slice(0, 5)).map(v => (
-                                                            <label key={v} className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer">
-                                                                <input 
-                                                                    type="checkbox" 
-                                                                    className="rounded border-gray-300 dark:border-gray-700 text-primary focus:ring-primary h-4 w-4"
-                                                                    checked={currentUrlVals.includes(String(v))}
-                                                                    onChange={() => handleFilterChange(prop, v)}
-                                                                />
-                                                                <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{v === 'true' ? t['filter-true'] : v === 'false' ? t['filter-false'] : v}</span>
-                                                            </label>
-                                                        ))}
-                                                        {values.length > 5 && (
-                                                            <button onClick={() => setFilterShowMore(p => ({...p, [prop]: !p[prop]}))} className="text-[10px] font-black text-primary px-2 uppercase mt-1">
-                                                                {filterShowMore[prop] ? t["action-show-less"] : t["action-show-all"]}
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })
-                                ) : (
-                                    <div className="py-8 text-center bg-gray-50 dark:bg-white/5 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
-                                        <span className="material-symbols-outlined text-gray-300 dark:text-gray-700 text-3xl mb-1">filter_list_off</span>
-                                        <p className="text-[10px] text-gray-400 uppercase font-black tracking-widest px-4">{t["no-filters-available"] || "Filtre Bulunamadı"}</p>
-                                    </div>
-                                )}
+                                {filterListContent}
                             </div>
                         </div>
                     </aside>
 
                     {/* Middle: Component List */}
                     <div className="w-full lg:w-2/4">
-                        <div className="flex justify-between items-end mb-6 bg-gradient-to-r from-primary/10 to-transparent p-5 rounded-xl border-l-4 border-primary">
-                            <div>
-                                <h2 className="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">{t[`step-title-${currentCategory === 'motherboard' ? 'motherboard' : currentCategory}`]}</h2>
-                                <p className="text-[10px] font-black text-gray-500 mt-1 uppercase tracking-[0.2em]">{totalCount} {lang === 'tr' ? 'Parça Listeleniyor' : 'Components Found'}</p>
+                        {/* Mobile toolbar */}
+                        <div className="lg:hidden mb-4">
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl">search</span>
+                                    <input
+                                        type="text"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder={t["search-placeholder"]}
+                                        className="w-full bg-white dark:bg-card-dark border border-gray-200 dark:border-gray-700 rounded-xl pl-10 pr-3 py-3 text-base text-gray-900 dark:text-white focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+                                <button
+                                    onClick={() => setIsMobileFiltersOpen(true)}
+                                    className="relative shrink-0 h-12 px-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-card-dark flex items-center gap-2 active:scale-95 transition-all"
+                                >
+                                    <span className="material-symbols-outlined text-xl text-primary">tune</span>
+                                    <span className="text-[10px] font-bold">{t["mobile-filters"]}</span>
+                                    {activeFilterCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                                            {activeFilterCount}
+                                        </span>
+                                    )}
+                                </button>
+                            </div>
+                            <div className="mt-3 flex items-center justify-between gap-3">
+                                <h2 className="text-base font-bold uppercase text-gray-900 dark:text-white tracking-tight truncate">
+                                    {t[`step-title-${currentCategory === 'motherboard' ? 'motherboard' : currentCategory}`]}
+                                </h2>
+                                <div className="flex items-center gap-3 shrink-0">
+                                    <span className="text-[11px] font-bold text-gray-500">
+                                        {totalCount} {lang === 'tr' ? 'parça' : 'items'}
+                                    </span>
+                                    {activeFilterCount > 0 && (
+                                        <button onClick={clearAllFilters} className="text-[10px] font-bold text-primary">
+                                            {t["action-clear-filters"]}
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
-                        <div className="space-y-4 min-h-[500px]">
+                        <div className="hidden lg:flex justify-between items-end mb-6 bg-gradient-to-r from-primary/10 to-transparent p-5 rounded-xl border-l-4 border-primary">
+                            <div>
+                                <h2 className="text-xl font-bold uppercase text-gray-900 dark:text-white tracking-tight">{t[`step-title-${currentCategory === 'motherboard' ? 'motherboard' : currentCategory}`]}</h2>
+                                <p className="text-[11px] font-bold text-gray-500 mt-1">{totalCount} {lang === 'tr' ? 'Parça Listeleniyor' : 'Components Found'}</p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3 sm:space-y-4 min-h-[500px]">
                             {loading ? (
                                 Array.from({ length: 25 }).map((_, index) => (
                                     <SkeletonCard key={`skeleton-${index}`} />
@@ -769,29 +993,29 @@ function PtsContent() {
                                 const isSelected = currentBuild[currentCategory]?.id === item.id;
                                 const inc = compatibilityInfo[item.id] && !isSelected;
                                 return (
-                                    <div key={item.id} className={`group bg-white dark:bg-card-dark p-4 rounded-xl border transition-all duration-300 flex gap-6 ${isSelected ? 'border-primary shadow-2xl bg-primary/5' : 'border-gray-200 dark:border-gray-700 hover:border-primary/40'} ${inc ? 'opacity-60 saturate-50' : ''}`}>
-                                        <div className="w-32 h-32 bg-gray-50 dark:bg-gray-800/50 rounded-xl flex items-center justify-center p-3 shrink-0 border border-transparent group-hover:border-primary/10 transition-colors">
-                                            <img src={item.imageUrl || `https://placehold.co/100?text=${item.brand}`} className="max-h-full object-contain" alt="" />
+                                    <div key={item.id} className={`group bg-white dark:bg-card-dark p-3 sm:p-4 rounded-xl border transition-all duration-300 flex gap-3 sm:gap-6 ${isSelected ? 'border-primary shadow-2xl bg-primary/5' : 'border-gray-200 dark:border-gray-700 hover:border-primary/40'} ${inc ? 'opacity-60 saturate-50' : ''}`}>
+                                        <div className="w-20 h-20 sm:w-32 sm:h-32 bg-gray-50 dark:bg-gray-800/50 rounded-xl flex items-center justify-center p-2 sm:p-3 shrink-0 border border-transparent group-hover:border-primary/10 transition-colors">
+                                            <img src={item.imageUrl || `https://placehold.co/100?text=${item.brand}`} className="max-h-full max-w-full object-contain" alt="" />
                                         </div>
-                                        <div className="flex-grow flex flex-col justify-between py-1">
+                                        <div className="flex-grow min-w-0 flex flex-col justify-between py-0.5 sm:py-1">
                                             <div>
-                                                <h4 className="text-lg font-black text-gray-900 dark:text-white leading-tight uppercase tracking-tight">{item.productName}</h4>
-                                                <div className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                                                <h4 className="text-sm sm:text-lg font-bold text-gray-900 dark:text-white leading-tight tracking-tight line-clamp-2">{item.productName}</h4>
+                                                <div className="mt-2 sm:mt-3 grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
                                                     {renderSpecs(item, currentCategory, lang)}
                                                 </div>
                                                 {inc && (
-                                                    <div className="mt-3 flex items-center gap-2 text-red-600 bg-red-100/50 dark:bg-red-500/10 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/50">
-                                                        <span className="material-symbols-outlined text-sm">report_problem</span>
-                                                        <span className="text-[10px] font-black tracking-wide">{compatibilityInfo[item.id]}</span>
+                                                    <div className="mt-2 sm:mt-3 flex items-start gap-1.5 text-red-600 bg-red-100/50 dark:bg-red-500/10 px-2 sm:px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/50">
+                                                        <span className="material-symbols-outlined text-sm shrink-0">report_problem</span>
+                                                        <span className="text-[9px] sm:text-[10px] font-bold tracking-wide leading-snug">{compatibilityInfo[item.id]}</span>
                                                     </div>
                                                 )}
                                             </div>
-                                            <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-800 pt-3 mt-3">
-                                                <span className="text-xl font-bold text-primary group-hover:scale-105 transition-transform origin-left">{item.price ? `${item.price.toLocaleString()} TL` : 'Stokta Yok'}</span>
+                                            <div className="flex items-center justify-between gap-2 border-t border-gray-100 dark:border-gray-800 pt-2.5 mt-2.5 sm:pt-3 sm:mt-3">
+                                                <span className="text-base sm:text-xl font-bold text-primary group-hover:scale-105 transition-transform origin-left truncate">{item.price ? `${item.price.toLocaleString()} TL` : (lang === 'tr' ? 'Stokta Yok' : 'Out of Stock')}</span>
                                                 <button 
                                                     onClick={() => addToBuild(item)}
                                                     disabled={isSelected}
-                                                    className={`px-6 py-2 rounded-lg font-bold text-[10px] uppercase tracking-widest transition-all ${isSelected ? 'bg-green-600 text-white' : 'bg-primary text-white hover:brightness-110 active:scale-95 shadow-lg shadow-primary/20'}`}
+                                                    className={`shrink-0 min-h-[40px] px-4 sm:px-6 py-2 rounded-lg font-bold text-[11px] sm:text-xs transition-all ${isSelected ? 'bg-green-600 text-white' : 'bg-primary text-white hover:brightness-110 active:scale-95 shadow-lg shadow-primary/20'}`}
                                                 >
                                                     {isSelected ? t["action-selected"] : t["action-add"]}
                                                 </button>
@@ -802,59 +1026,143 @@ function PtsContent() {
                             })}
                         </div>
 
-                        <Pagination currentPage={currentPage} totalPages={totalPages} />
+                        <div className="mt-6 lg:mt-10 pb-6">
+                            <Pagination currentPage={currentPage} totalPages={totalPages} />
+                        </div>
                     </div>
 
-                    {/* Right Sidebar: Summary - STICKY PINNED */}
-                    <aside className="w-full lg:w-1/4">
+                    {/* Right Sidebar: Summary - STICKY PINNED (Desktop) */}
+                    <aside className="hidden lg:block w-full lg:w-1/4">
                         <div className="sticky top-24 h-fit bg-white dark:bg-card-darker rounded-xl border border-gray-200 dark:border-gray-800 shadow-2xl flex flex-col">
                             <div className="p-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-white/5">
-                                <h3 className="text-sm font-black uppercase tracking-[0.2em] flex items-center gap-3">
+                                <h3 className="text-sm font-bold flex items-center gap-3">
                                     <span className="material-symbols-outlined text-primary">inventory_2</span>
                                     {t["System-summary"]}
                                 </h3>
                             </div>
-                            <div className="p-4 space-y-3 max-h-[45vh] overflow-y-auto custom-scrollbar">
-                                {Object.entries(currentBuild).map(([type, item]) => item && (
-                                    <div key={type} className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-transparent hover:border-primary/20 transition-all">
-                                        <div className="w-12 h-12 bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-lg p-1.5 shrink-0">
-                                            <img src={item.imageUrl} className="w-full h-full object-contain" alt="" />
-                                        </div>
-                                        <div className="flex-grow min-w-0">
-                                            <span className="text-[9px] font-black text-primary uppercase tracking-widest block">{t[`tab-${type === 'motherboard' ? 'mobo' : type === 'cpuCooler' ? 'cooler' : type}`]}</span>
-                                            <p className="text-[11px] font-bold truncate pr-1">{item.productName}</p>
-                                        </div>
-                                        <button onClick={() => removeFromBuild(type)} className="text-gray-400 hover:text-red-500 transition-colors"><span className="material-symbols-outlined text-lg">close</span></button>
-                                    </div>
-                                ))}
-                                {Object.values(currentBuild).every(v => v === null) && (
-                                    <div className="text-center py-10 opacity-20">
-                                        <span className="material-symbols-outlined text-4xl mb-2">add_shopping_cart</span>
-                                        <p className="text-[10px] font-black uppercase tracking-widest">{t["msg-no-parts"]}</p>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="p-6 bg-gray-50 dark:bg-white/5 border-t border-gray-100 dark:border-gray-800 space-y-6">
-                                <div className="space-y-2 text-[10px] font-black uppercase tracking-widest text-gray-500">
-                                    <div className="flex justify-between"><span>{t["summary-estimated"]}</span><span className="text-gray-900 dark:text-white">{totals.wattage} W</span></div>
-                                    <div className="flex justify-between"><span>{t["summary-recommended"]}</span><span className="text-green-600">{totals.psu} W</span></div>
-                                </div>
-                                <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
-                                    <div className="flex justify-between items-baseline mb-6">
-                                        <span className="text-[10px] font-black uppercase tracking-[0.2em]">{t["summary-total"]}</span>
-                                        <span className="text-2xl font-bold text-primary">{(totals.price || 0).toLocaleString()} TL</span>
-                                    </div>
-                                    <button onClick={() => Swal.fire('Tebrikler!', 'Sistem Toplama Başarıyla Tamamlandı.', 'success')} className="w-full bg-primary hover:brightness-110 text-white font-black py-4 rounded-xl shadow-xl shadow-primary/20 transition-all uppercase tracking-widest text-xs flex items-center justify-center gap-3 active:scale-95">
-                                        <span className="material-symbols-outlined text-lg">save_as</span>
-                                        {t["action-save-system"]}
-                                    </button>
-                                </div>
-                            </div>
+                            {summaryContent}
                         </div>
                     </aside>
 
                 </div>
             </main>
+
+            {/* Mobile Summary FAB */}
+            <button
+                onClick={() => setIsMobileSummaryOpen(true)}
+                className="lg:hidden fixed bottom-nav-offset right-4 z-40 flex items-center gap-3 h-14 pl-4 pr-5 rounded-2xl bg-primary text-white shadow-2xl shadow-primary/30 active:scale-95 transition-all"
+                aria-label={t["System-summary"]}
+            >
+                <span className="relative">
+                    <span className="material-symbols-outlined text-2xl">inventory_2</span>
+                    {selectedCount > 0 && (
+                        <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-white text-primary text-[10px] font-bold flex items-center justify-center">
+                            {selectedCount}
+                        </span>
+                    )}
+                </span>
+                <span className="flex flex-col items-start leading-none">
+                    <span className="text-[10px] font-bold opacity-80">{t["System-summary"]}</span>
+                    <span className="text-sm font-bold mt-0.5">{(totals.price || 0).toLocaleString()} TL</span>
+                </span>
+            </button>
+
+            {/* Mobile Filters Sheet */}
+            <AnimatePresence>
+                {isMobileFiltersOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="lg:hidden fixed inset-0 z-[150]"
+                    >
+                        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsMobileFiltersOpen(false)} />
+                        <motion.div
+                            initial={{ y: '100%' }}
+                            animate={{ y: 0 }}
+                            exit={{ y: '100%' }}
+                            transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+                            className="absolute inset-x-0 bottom-0 max-h-[88dvh] bg-white dark:bg-card-darker rounded-t-3xl border-t border-gray-200 dark:border-gray-700 flex flex-col shadow-2xl"
+                        >
+                            <div className="w-10 h-1.5 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mt-3" />
+                            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-800">
+                                <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-primary">tune</span>
+                                    {t["mobile-filters"]}
+                                    {activeFilterCount > 0 && (
+                                        <span className="min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">
+                                            {activeFilterCount}
+                                        </span>
+                                    )}
+                                </h3>
+                                <div className="flex items-center gap-2">
+                                    {activeFilterCount > 0 && (
+                                        <button onClick={clearAllFilters} className="text-[10px] font-bold text-primary px-2 py-2">
+                                            {t["action-clear-filters"]}
+                                        </button>
+                                    )}
+                                    <button onClick={() => setIsMobileFiltersOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 active:scale-95 transition-all" aria-label={t["action-close"]}>
+                                        <span className="material-symbols-outlined">close</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-4 py-2">
+                                {filterListContent}
+                            </div>
+                            <div className="p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-white/[0.02] pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                                <button
+                                    onClick={() => setIsMobileFiltersOpen(false)}
+                                    className="w-full h-12 rounded-xl bg-primary text-white font-bold text-xs shadow-lg shadow-primary/20 active:scale-[0.98] transition-all"
+                                >
+                                    {t["action-show-results"]} ({totalCount})
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* Mobile Summary Sheet */}
+            <AnimatePresence>
+                {isMobileSummaryOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="lg:hidden fixed inset-0 z-[150]"
+                    >
+                        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsMobileSummaryOpen(false)} />
+                        <motion.div
+                            initial={{ y: '100%' }}
+                            animate={{ y: 0 }}
+                            exit={{ y: '100%' }}
+                            transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+                            className="absolute inset-x-0 bottom-0 max-h-[88dvh] bg-white dark:bg-card-darker rounded-t-3xl border-t border-gray-200 dark:border-gray-700 flex flex-col shadow-2xl"
+                        >
+                            <div className="w-10 h-1.5 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mt-3" />
+                            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-800">
+                                <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-primary">inventory_2</span>
+                                    {t["System-summary"]}
+                                    {selectedCount > 0 && (
+                                        <span className="min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">
+                                            {selectedCount}
+                                        </span>
+                                    )}
+                                </h3>
+                                <button onClick={() => setIsMobileSummaryOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 active:scale-95 transition-all" aria-label={t["action-close"]}>
+                                    <span className="material-symbols-outlined">close</span>
+                                </button>
+                            </div>
+                            <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar pb-[env(safe-area-inset-bottom)]">
+                                {summaryContent}
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }
@@ -870,8 +1178,8 @@ function SpecBadge({ icon, label, value }) {
         <div className="flex items-center gap-2 bg-gray-50 dark:bg-gray-800/30 px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-gray-700/50 hover:border-primary/30 transition-colors">
             <span className="material-symbols-outlined text-[16px] text-primary/70">{icon}</span>
             <div className="flex flex-col leading-none justify-center">
-                <span className="text-[9px] text-gray-400 dark:text-gray-500 font-black uppercase tracking-wider">{label}</span>
-                <span className="text-[11px] text-gray-800 dark:text-gray-200 font-bold truncate mt-0.5">{value}</span>
+                <span className="text-[10px] text-gray-400 dark:text-gray-500 font-bold">{label}</span>
+                <span className="text-xs text-gray-800 dark:text-gray-200 font-bold truncate mt-0.5">{value}</span>
             </div>
         </div>
     );
@@ -947,19 +1255,19 @@ function renderSpecs(item, category, lang) {
 
 function SkeletonCard() {
     return (
-        <div className="group bg-white dark:bg-card-dark p-4 rounded-xl border border-gray-200 dark:border-gray-700 flex gap-6 animate-pulse">
-            <div className="w-32 h-32 bg-gray-200 dark:bg-gray-800/50 rounded-xl shrink-0"></div>
-            <div className="flex-grow flex flex-col justify-between py-1">
+        <div className="group bg-white dark:bg-card-dark p-3 sm:p-4 rounded-xl border border-gray-200 dark:border-gray-700 flex gap-3 sm:gap-6 animate-pulse">
+            <div className="w-20 h-20 sm:w-32 sm:h-32 bg-gray-200 dark:bg-gray-800/50 rounded-xl shrink-0"></div>
+            <div className="flex-grow min-w-0 flex flex-col justify-between py-0.5 sm:py-1">
                 <div>
-                    <div className="h-5 bg-gray-200 dark:bg-gray-800/50 rounded flex w-3/4 mb-2"></div>
-                    <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                        <div className="h-3 bg-gray-200 dark:bg-gray-800/50 rounded w-1/2"></div>
+                    <div className="h-4 sm:h-5 bg-gray-200 dark:bg-gray-800/50 rounded flex w-3/4 mb-2"></div>
+                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
                         <div className="h-3 bg-gray-200 dark:bg-gray-800/50 rounded w-2/3"></div>
+                        <div className="h-3 bg-gray-200 dark:bg-gray-800/50 rounded w-1/2"></div>
                     </div>
                 </div>
                 <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-800 pt-3 mt-3">
-                    <div className="h-6 bg-gray-200 dark:bg-gray-800/50 rounded w-1/4"></div>
-                    <div className="h-8 bg-gray-200 dark:bg-gray-800/50 rounded-lg w-24"></div>
+                    <div className="h-5 bg-gray-200 dark:bg-gray-800/50 rounded w-1/3"></div>
+                    <div className="h-9 bg-gray-200 dark:bg-gray-800/50 rounded-lg w-20 sm:w-24"></div>
                 </div>
             </div>
         </div>

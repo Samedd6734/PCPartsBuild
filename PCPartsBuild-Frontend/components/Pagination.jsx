@@ -26,7 +26,8 @@ export default function Pagination({ totalPages, currentPage }) {
       <button 
         onClick={() => handlePageChange(currentPage - 1)} 
         disabled={currentPage <= 1}
-        className={`w-10 h-10 rounded-lg border flex items-center justify-center transition-colors 
+        aria-label="Previous page"
+        className={`w-11 h-11 rounded-lg border flex items-center justify-center transition-colors 
           ${currentPage <= 1 ? 'opacity-50 cursor-not-allowed border-gray-200 dark:border-gray-800 text-gray-400' : 'dark:border-gray-700 hover:border-primary text-gray-700 dark:text-gray-300'}`}
       >
         <span className="material-symbols-outlined">chevron_left</span>
@@ -39,7 +40,8 @@ export default function Pagination({ totalPages, currentPage }) {
       <button 
         onClick={() => handlePageChange(currentPage + 1)} 
         disabled={currentPage >= totalPages}
-        className={`w-10 h-10 rounded-lg border flex items-center justify-center transition-colors 
+        aria-label="Next page"
+        className={`w-11 h-11 rounded-lg border flex items-center justify-center transition-colors 
           ${currentPage >= totalPages ? 'opacity-50 cursor-not-allowed border-gray-200 dark:border-gray-800 text-gray-400' : 'dark:border-gray-700 hover:border-primary text-gray-700 dark:text-gray-300'}`}
       >
         <span className="material-symbols-outlined">chevron_right</span>
